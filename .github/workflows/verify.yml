@@ -1,0 +1,60 @@
+﻿name: Verify TubeStudio
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
+      WEB_ORIGIN: http://127.0.0.1:3000
+      TEST_ORIGIN: http://127.0.0.1:3000
+      BROWSER_CHANNEL: chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install media dependencies
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install and migrate
+        working-directory: be
+        run: |
+          npm ci
+          npm run generate
+          npm run migrate
+      - name: Check API and workers
+        working-directory: be
+        run: |
+          npm run lint
+          npm run typecheck
+          python -B -m unittest discover -s ai
+          TEST_FFMPEG=1 npm test
+      - name: Check web
+        working-directory: fe
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm run build
+      - name: Smoke and browser tests
+        run: |
+          (cd be && npm start) &
+          (cd fe && npm start) &
+          curl -fsS --retry 12 --retry-connrefused --retry-delay 2 http://127.0.0.1:3000/api/v1/health
+          cd fe && npm test
+

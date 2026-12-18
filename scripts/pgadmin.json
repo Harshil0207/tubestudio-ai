@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "TubeStudio AI - Local",
+      "Group": "TubeStudio",
+      "Host": "127.0.0.1",
+      "Port": 55467,
+      "MaintenanceDB": "postgres",
+      "Username": "tube",
+      "ConnectionParameters": { "sslmode": "prefer", "connect_timeout": 5 }
+    }
+  }
+}

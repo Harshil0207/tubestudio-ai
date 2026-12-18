@@ -1,0 +1,17 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "TubeStudio AI - Local (55467)",
+      "Group": "Servers",
+      "Host": "127.0.0.1",
+      "Port": 55467,
+      "MaintenanceDB": "postgres",
+      "Username": "tube",
+      "ConnectionParameters": {
+        "sslmode": "prefer",
+        "connect_timeout": 5,
+        "passfile": "C:\\Projects\\tubestudio-ai\\.local\\admin\\postgresql\\pgpass.conf"
+      }
+    }
+  }
+}
