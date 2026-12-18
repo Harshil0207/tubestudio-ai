@@ -1,10 +1,10 @@
-﻿import Link from "next/link";
+import { PublicShell } from "../components/Public";
+import { NotFoundView } from "../components/NotFoundView";
+
 export default function NotFound() {
   return (
-    <main style={{ padding: "10vw" }}>
-      <h1>Page not found</h1>
-      <p>We couldn’t find this page.</p>
-      <Link href="/">← Back to TubeStudio</Link>
-    </main>
+    <PublicShell>
+      <NotFoundView />
+    </PublicShell>
   );
 }
