@@ -1,6 +1,35 @@
 ﻿# TubeStudio AI
 
-TubeStudio is a local web application. The workspace and profile pages use PostgreSQL. The separate /demo page embeds the existing HTML prototype in a sandbox with sample data. Only the demo loads that file. Changes made there are temporary.
+TubeStudio AI is a workspace for YouTube creators. Connect a channel to review uploads and analytics, develop ideas and scripts, design thumbnails, render clips, and approve uploads to YouTube.
+
+[Live app](https://fe-omega-three.vercel.app/) · [Interactive demo](https://fe-omega-three.vercel.app/demo) · [API health](https://tubestudio-ai.onrender.com/api/v1/health)
+
+## Dashboard preview
+
+[![TubeStudio demo dashboard with sample channel activity, recent uploads, and upcoming content](fe/app/preview.png)](https://fe-omega-three.vercel.app/demo)
+
+The screenshot shows the interactive demo with sample metrics. Connected channel data appears in the signed-in workspace.
+
+## Hosted setup
+
+The repository deploys as two services. Vercel builds the Next.js app from `fe`. Render runs the NestJS API from `be` with Supabase PostgreSQL.
+
+| Service | Settings |
+| --- | --- |
+| Vercel | Root directory `fe`, build `npm run build`, production `API_ORIGIN=https://tubestudio-ai.onrender.com`. Redeploy after changing the API origin. |
+| Render | Root directory `be`, build `npm ci --include=dev && npm run generate && npm run build`, start `npm start`, health check `/api/v1/health`. |
+| Supabase | Use the Session pooler connection string on port `5432` for `DATABASE_URL`. Run `npm run migrate` from `be` with that same hosted URL before the first deploy and whenever new migrations ship. |
+
+On Render, set `NODE_ENV=production`, `HOST=0.0.0.0`, `WEB_ORIGIN=https://fe-omega-three.vercel.app` without a trailing slash, and `PYTHON_BIN=/usr/bin/python3`. Set `DATABASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `YOUTUBE_TOKEN_KEY`, and `AI_KEY_ENCRYPTION_SECRET` in Render's environment settings. Use two distinct, stable 64-character hex encryption keys. Use the installed FFmpeg with libx264 and AAC for clip rendering.
+
+Add both hosted URLs under **Authorized redirect URIs** for the Google Web application client used by Render:
+
+```text
+https://fe-omega-three.vercel.app/api/v1/auth/google/callback
+https://fe-omega-three.vercel.app/api/v1/youtube/callback
+```
+
+Check the [Render health endpoint](https://tubestudio-ai.onrender.com/api/v1/health) and the [Vercel API proxy](https://fe-omega-three.vercel.app/api/v1/health). Both should return `{"status":"ready"}` after the database migrations are applied.
 
 ## Run locally
 
@@ -48,7 +77,7 @@ Open http://localhost:3000. The Next.js server proxies /api/v1 to http://127.0.0
 3. Channel DNA and analytics with attributed evidence.
 4. Personalized ideas, reproducible scores and feedback.
 
-Do not present prototype metrics as real analytics or use the demo to collect credentials. No live publishing is enabled.
+The interactive demo uses sample metrics. Live publishing in the connected workspace requires separate upload consent and explicit approval of each video.
 
 ## This Windows workspace
 
@@ -109,7 +138,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 POST /api/v1/youtube/connect starts a ten-minute session-owner and PKCE-bound flow. The callback stores an AES-256-GCM encrypted refresh token per authorized channel. GET /api/v1/youtube/channels returns summaries and sync status. POST /api/v1/youtube/sync accepts an internal channel row id in JSON. DELETE /api/v1/youtube/accounts/:id deletes the local connection and attempts Google revocation. Review remaining grants at https://myaccount.google.com/connections if revocation fails.
 
-For local development the Nest process polls a PostgreSQL queue every three seconds. Each channel row holds one job with a two-minute lease and up to three attempts. No separate Redis process is needed. Daily refresh replaces the latest 50 uploads and optional 28-day summary. Stale snapshots are removed after 29 days while the worker runs. Reports can be delayed or unavailable. Sample planning tools remain separate. No publishing scope is requested.
+For local development the Nest process polls a PostgreSQL queue every three seconds. Each channel row holds one job with a two-minute lease and up to three attempts. Daily refresh replaces the latest 50 uploads and optional 28-day summary. The worker deletes stale connections after 29 days, including their saved media and publication history. Reports can be delayed or unavailable. The default consent is read-only. Upload access is optional and requires separate approval in Google.
 
 Tests simulate Google's endpoints against a local PostgreSQL database. Before public deployment validate live consent, token revocation and channel switching, complete the Google review process as applicable and review retention, privacy and quota requirements.
 
