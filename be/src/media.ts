@@ -31,7 +31,7 @@ import {
   bytes,
   block,
 } from "./media-worker";
-import { exchange, get, open } from "./youtube/google";
+import { exchange, get, open, videoRetention } from "./youtube/google";
 const uuid = new ParseUUIDPipe();
 function parse<T>(schema: z.ZodType<T>, v: unknown) {
   const parsed = schema.safeParse(v);
@@ -406,7 +406,11 @@ export class Media {
         new Date(Date.now() - 86400000 * n).toISOString().slice(0, 10);
       const dates = { startDate: day(28), endDate: day(1) };
       let report = null;
+      let retention = null;
       if (c.analytics) {
+        retention = await videoRetention(access_token, c.channelId, pub.videoId, dates)
+          .then((points) => ({ ...dates, points }))
+          .catch(() => null);
         const result = await get(access_token, "reports", {
           ids: "channel==" + c.channelId,
           ...dates,
@@ -441,7 +445,7 @@ export class Media {
           })
           .safeParse(c.snapshot).data?.report.metrics.averageViewDuration ??
         null;
-      return { video, report, baseline, at: new Date() };
+      return { video, report, baseline, retention, analyticsAuthorized: c.analytics, at: new Date() };
     } catch {
       throw new ServiceUnavailableException(
         "Report unavailable. Check YouTube permissions and processing status."

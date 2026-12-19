@@ -86,6 +86,24 @@ export function get(
     { headers: { Authorization: "Bearer " + access } }
   );
 }
+export async function videoRetention(
+  access: string,
+  channelId: string,
+  videoId: string,
+  dates: { startDate: string; endDate: string }
+) {
+  const result = await get(access, "reports", {
+    ...dates,
+    ids: "channel==" + channelId,
+    filters: "video==" + videoId,
+    dimensions: "elapsedVideoTimeRatio",
+    metrics: "audienceWatchRatio",
+    sort: "elapsedVideoTimeRatio",
+  });
+  return z.object({
+    rows: z.array(z.tuple([z.number().min(0).max(1), z.number().nonnegative()])).default([]),
+  }).parse(result).rows.map(([position, watchRatio]) => ({ position, watchRatio }));
+}
 export async function channels(access: string) {
   return z.object({ items: z.array(item).default([]) }).parse(
     await get(access, "channels", {

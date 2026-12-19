@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import Link from "next/link";
 import { Slot } from "@radix-ui/react-slot";
 import { Play } from "lucide-react";
@@ -69,6 +69,7 @@ const interactive = css`
   justify-content: center;
   gap: 9px;
   background: #232423;
+  color: #f3f6f4;
   border-radius: 30px;
   padding: 12px 20px;
   font-size: 14px;

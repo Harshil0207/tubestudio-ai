@@ -91,12 +91,31 @@ The prepared local modules came from existing package installations because the 
 
 ## Native page library
 
-The frontend includes 31 App Router pages. The public prototype at /demo remains independent. The authenticated workspace uses React components throughout.
+The frontend uses the Next.js App Router. The public prototype at /demo runs independently of the authenticated workspace.
 
 - Public pages include /, /features, /pricing, /about, /contact, /help, /privacy, /cookies and /terms.
 - Account pages include /register, /login, /onboarding, /settings, /connect and /subscription. /forgot-password, /reset-password and /verify-email explain the pending email integration. The contact tool only copies a support note.
 - Start at /dashboard and select Show sample data to inspect the example channel. /channel, /videos, /analytics, /discover, /ideas and /competitors support exploration and planning.
 - Use /scripts, /thumbnails, /video-studio, /calendar and /publishing for local editing. Browser storage holds one active draft per account per tab, including versions, saved ideas and the watchlist. Clear it in Settings. Shared-device users should clear drafts or close their tab when done. Export text and PNG files before closing. Video previews use temporary object URLs. Local approval never calls YouTube.
+
+### Video workspace
+
+Open **Videos** at `/videos` to search the selected channel's synced uploads. Select an upload to open `/videos/:videoId`.
+
+- **Details** shows live metadata, visibility, audience setting, and caption availability. Published metadata and thumbnail edits open in YouTube Studio.
+- **Insights** shows available lifetime counts and audience retention for the previous 28 completed days. Retention requires Analytics permission and enough data for YouTube to return a report. The existing **Analytics → Performance feedback** page also shows retention for TubeStudio uploads.
+- **Editor** opens TubeStudio Video Studio for local trim and reframe jobs, or YouTube Studio to edit the published video.
+- **Comments** shows up to 50 top-level comments when available. YouTube Studio handles moderation. Made-for-kids videos show a disabled-comments notice.
+
+`GET /api/v1/studio/:channel/videos/:videoId?section=details|insights|comments` verifies the session, the selected connection, and the video's YouTube channel before returning data.
+
+### Discover research
+
+- **Recent public YouTube videos** searches the last 28 days by topic and optional two-letter country code. Results show source links, publication dates, and available view counts. Searches run on demand with the connected channel's authorization and use YouTube API quota. The endpoint is `GET /api/v1/studio/:channel/discovery?topic=toy+cars&region=IN`.
+- **Google Trends** imports an English **Interest over time** CSV. Compare the latest 12 periods using the CSV's relative search-interest values.
+- **Creator research** saves notes, audience questions, newsletters, RSS URLs, and licensed references for the selected channel in the current browser. Open saved links for manual review.
+
+Choose **Use as idea topic** to pass a result, trend term, or source title to the idea generator.
 
 ### Components and motion
 

@@ -28,6 +28,7 @@ import {
 import { initial, localDay, useStudio } from "./model";
 import { useChannel } from "./youtube";
 import { Month } from "./month";
+import { ResearchSources } from "./research-sources";
 
 type Page = "ideas" | "discover" | "scripts" | "calendar" | "competitors";
 type Project = {
@@ -433,6 +434,12 @@ function Ideas({
           </Fields>
         </Block>
       </Split>
+      {discover && (
+        <>
+          <YouTubeDiscovery id={id} niche={preferences.niche} useTopic={type} />
+          <ResearchSources channel={id} useTopic={type} />
+        </>
+      )}
       {discover && data.titles.length > 0 && (
         <Block>
           <Stack>
@@ -615,6 +622,95 @@ function Ideas({
         ))}
       </Grid>
     </Stack>
+  );
+}
+type Discovery = {
+  topic: string;
+  region: string | null;
+  checkedAt: string;
+  videos: {
+    id: string;
+    title: string;
+    channelTitle: string | null;
+    publishedAt: string;
+    views: string | null;
+  }[];
+};
+function YouTubeDiscovery({
+  id,
+  niche,
+  useTopic,
+}: {
+  id: string;
+  niche: string;
+  useTopic: (topic: string) => void;
+}) {
+  const [query, setQuery] = useState(niche);
+  const [region, setRegion] = useState("");
+  const [result, setResult] = useState<Discovery>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function search() {
+    if (busy || !query.trim() || (region && !/^[A-Z]{2}$/.test(region))) return;
+    setBusy(true);
+    setResult(undefined);
+    setError("");
+    const params = new URLSearchParams({ topic: query.trim() });
+    if (region) params.set("region", region);
+    try {
+      setResult(await request<Discovery>(id + "/discovery?" + params));
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Block>
+      <Stack>
+        <h2>Recent public YouTube videos</h2>
+        <p>Search the last 28 days for examples in your niche.</p>
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          void search();
+        }}>
+          <Fields>
+            <label>
+              Search topic
+              <input required maxLength={100} value={query} onChange={(e) => setQuery(e.target.value)} />
+            </label>
+            <label>
+              Viewer country code (optional)
+              <input placeholder="IN" maxLength={2} pattern="[A-Z]{2}" value={region} onChange={(e) => setRegion(e.target.value.toUpperCase())} />
+            </label>
+            <Button disabled={busy || !query.trim()}>{busy ? "Searching…" : "Search YouTube"}</Button>
+          </Fields>
+        </form>
+        {error && <p role="alert">{error}</p>}
+        {result && (
+          <>
+            <small role="status">
+              {result.videos.length} results for “{result.topic}”
+              {result.region ? " · " + result.region : ""}
+              {" · Checked " + new Date(result.checkedAt).toLocaleString()}
+            </small>
+            {result.videos.map((video) => (
+              <ListRow key={video.id}>
+                <div>
+                  <a href={"https://www.youtube.com/watch?v=" + encodeURIComponent(video.id)} target="_blank" rel="noreferrer">{video.title}</a>
+                  <p>
+                    {video.channelTitle && video.channelTitle + " · "}
+                    {new Date(video.publishedAt).toLocaleDateString()}
+                    {video.views !== null && " · " + video.views + " views"}
+                  </p>
+                </div>
+                <Chip onClick={() => useTopic(video.title.slice(0, 100))}>Use as idea topic</Chip>
+              </ListRow>
+            ))}
+          </>
+        )}
+      </Stack>
+    </Block>
   );
 }
 

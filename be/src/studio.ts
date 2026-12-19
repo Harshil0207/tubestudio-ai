@@ -7,6 +7,7 @@
   Headers,
   Param,
   Body,
+  Query,
   ParseUUIDPipe,
   Module,
   BadRequestException,
@@ -23,7 +24,7 @@ import {
   encryptionKey,
 } from "./intelligence";
 import { open } from "./vault";
-import { exchange, open as decryptGoogle, get } from "./youtube/google";
+import { exchange, open as decryptGoogle, get, videoRetention } from "./youtube/google";
 
 function input<T>(schema: z.ZodType<T>, body: unknown) {
   const parsed = schema.safeParse(body);
@@ -97,6 +98,7 @@ const videos = z.object({
           title: text(300),
           publishedAt: z.string(),
           channelId: z.string(),
+          channelTitle: z.string().optional(),
         }),
         status: z.object({ privacyStatus: z.string() }),
         statistics: z
@@ -109,6 +111,13 @@ const videos = z.object({
       })
     )
     .default([]),
+});
+const discoveryQuery = z.object({
+  topic: text(100),
+  region: z.string().regex(/^[A-Z]{2}$/).optional(),
+});
+const searchResults = z.object({
+  items: z.array(z.object({ id: z.object({ videoId: text(100) }) })).default([]),
 });
 const words = (s: string) =>
   new Set(s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []);
@@ -192,6 +201,128 @@ export class Studio {
       ...ctx,
       scope: { userId: ctx.userId, channel: ctx.row.channelId },
     };
+  }
+  @Get("videos/:video")
+  async video(
+    @Headers("cookie") h: string,
+    @Param("channel", uuid) id: string,
+    @Param("video") videoId: string,
+    @Query("section") section: string
+  ) {
+    const ctx = await this.load(h, id);
+    if (!/^[\w-]{11}$/.test(videoId) || !["details", "insights", "comments"].includes(section))
+      throw new BadRequestException("Choose a video and section.");
+    const row = await this.db.youTubeChannel.findFirst({
+      where: { id, userId: ctx.userId },
+      select: { token: true, analytics: true },
+    });
+    if (!row?.token) throw new BadRequestException("Reconnect YouTube first.");
+    try {
+      const { access_token } = await exchange({
+        grant_type: "refresh_token",
+        refresh_token: decryptGoogle(row.token, ctx.userId + ":" + ctx.scope.channel),
+      });
+      const { items } = z.object({ items: z.array(z.object({
+        id: z.literal(videoId),
+        snippet: z.object({
+          channelId: z.string(), title: z.string(), description: z.string(),
+          publishedAt: z.string(), tags: z.array(z.string()).optional(),
+        }),
+        status: z.object({
+          privacyStatus: z.string(), uploadStatus: z.string().optional(),
+          madeForKids: z.boolean().optional(), containsSyntheticMedia: z.boolean().optional(),
+        }),
+        contentDetails: z.object({ duration: z.string(), caption: z.string() }),
+        statistics: z.record(z.string(), z.string()).optional(),
+      })).default([]) }).parse(await get(access_token, "videos", {
+        id: videoId, part: "snippet,status,statistics,contentDetails",
+      }));
+      const video = items.find((item) => item.snippet.channelId === ctx.scope.channel);
+      if (!video) throw new NotFoundException("Video unavailable on this channel.");
+      const day = (offset: number) => new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
+      const dates = { startDate: day(28), endDate: day(1) };
+      const retention = section === "insights" && row.analytics
+        ? await videoRetention(access_token, ctx.scope.channel, videoId, dates).catch(() => [])
+        : [];
+      let comments = null;
+      if (section === "comments" && !video.status.madeForKids) {
+        const comment = z.object({
+          id: z.string(),
+          snippet: z.object({ topLevelComment: z.object({ snippet: z.object({
+            authorDisplayName: z.string(), textDisplay: z.string(), publishedAt: z.string(),
+          }) }) }),
+        });
+        const result = await get(access_token, "commentThreads", {
+          videoId, part: "snippet", textFormat: "plainText", maxResults: "50",
+        }).catch(() => null);
+        if (result) comments = z.object({ items: z.array(comment).default([]) }).parse(result)
+          .items.map(({ id, snippet }) => ({ id, ...snippet.topLevelComment.snippet }));
+      }
+      return { video, analytics: row.analytics, retention, dates, comments };
+    } catch (error) {
+      if (error instanceof NotFoundException) throw error;
+      throw new ServiceUnavailableException("Could not load video data from YouTube. Check the connection and try again.");
+    }
+  }
+  @Get("discovery")
+  async discover(
+    @Headers("cookie") h: string,
+    @Param("channel", uuid) id: string,
+    @Query() query: unknown
+  ) {
+    const ctx = await this.load(h, id);
+    const { topic, region } = input(discoveryQuery, query);
+    const row = await this.db.youTubeChannel.findFirst({
+      where: { id, userId: ctx.userId },
+      select: { token: true },
+    });
+    if (!row?.token)
+      throw new BadRequestException("Reconnect YouTube to search public videos.");
+    const publishedAfter = new Date(Date.now() - 28 * 86400000).toISOString();
+    try {
+      const { access_token: access } = await exchange({
+        grant_type: "refresh_token",
+        refresh_token: decryptGoogle(row.token, ctx.userId + ":" + ctx.scope.channel),
+      });
+      const search = searchResults.parse(await get(access, "search", {
+        part: "snippet",
+        type: "video",
+        q: topic,
+        publishedAfter,
+        order: "relevance",
+        maxResults: "12",
+        ...(region ? { regionCode: region } : {}),
+      }));
+      const ids = [...new Set(search.items.map(({ id }) => id.videoId))];
+      const matches = ids.length ? videos.parse(await get(access, "videos", {
+        id: ids.join(","),
+        part: "snippet,status,statistics",
+      })).items : [];
+      const byId = new Map(matches.map((video) => [video.id, video]));
+      return {
+        topic,
+        region: region ?? null,
+        publishedAfter,
+        checkedAt: new Date().toISOString(),
+        videos: ids.flatMap((videoId) => {
+          const video = byId.get(videoId);
+          if (!video || video.status.privacyStatus !== "public") return [];
+          return [{
+            id: videoId,
+            title: video.snippet.title,
+            channelTitle: video.snippet.channelTitle ?? null,
+            publishedAt: video.snippet.publishedAt,
+            views: video.statistics?.viewCount ?? null,
+          }];
+        }),
+      };
+    } catch (error) {
+      if (error instanceof Error && error.message === "reconnect")
+        throw new BadRequestException("Reconnect YouTube to search public videos.");
+      throw new ServiceUnavailableException(
+        "YouTube search is unavailable. Check API access and quota, then try again."
+      );
+    }
   }
   private active = new Set<string>();
   protected invoke = python;

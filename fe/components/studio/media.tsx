@@ -67,6 +67,12 @@ type Props = {
 };
 type Concept = { caption: string; color: string; direction: string };
 type Report = {
+  analyticsAuthorized?: boolean;
+  retention?: null | {
+    startDate: string;
+    endDate: string;
+    points: { position: number; watchRatio: number }[];
+  };
   baseline: number | null;
   at: string;
   video: {
@@ -1131,6 +1137,7 @@ function Results(t: Props) {
   const [data, show] = useState<Report>();
   const jobs = t.library.assets.filter((a) => a.publication?.videoId);
   const r = data?.report;
+  const retention = data?.retention;
   return (
     <Card>
       <Stack>
@@ -1214,6 +1221,25 @@ function Results(t: Props) {
                 Video analytics unavailable. Check permission and allow time for
                 reporting.
               </p>
+            )}
+            <h3>Audience retention</h3>
+            {retention?.points.length ? (
+              <>
+                <p>{retention.startDate} – {retention.endDate} · YouTube Analytics</p>
+                <details>
+                  <summary>View watch ratio by position</summary>
+                  <table>
+                    <thead><tr><th scope="col">Video position</th><th scope="col">Watch ratio</th></tr></thead>
+                    <tbody>{retention.points.map(({ position, watchRatio }, i) => (
+                      <tr key={i}><td>{(position * 100).toFixed(0)}%</td><td>{(watchRatio * 100).toFixed(1)}%</td></tr>
+                    ))}</tbody>
+                  </table>
+                </details>
+              </>
+            ) : data.analyticsAuthorized === false ? (
+              <Go href="/connect">Connect with Analytics permission</Go>
+            ) : (
+              <p>YouTube has no retention report available for this video and date range.</p>
             )}
           </>
         )}

@@ -513,12 +513,14 @@ export function Insights({ dashboard = false }: { dashboard?: boolean }) {
     </Stack>
   );
 }
+import { VideoLibrary } from "./video-library";
+
 export function Videos() {
   const [q, search] = useState(""),
     [order, sort] = useState(0),
     [item, select] = useState<number | null>(null);
   const { channel, data } = useChannel();
-  if (channel) return <Live channel={channel} />;
+  if (channel) return <VideoLibrary />;
   if (!data) return <Card>Checking channel…</Card>;
   const list = [0, 1, 2].filter((i) =>
     uploads[i].title.toLowerCase().includes(q.toLowerCase())
